@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "Eden Novel"
+version = "1.0.0"
+id = "artifacts/eden-novel"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 24309
+
+[services.development]
+run = "pnpm --filter @workspace/eden-novel run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/eden-novel", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/eden-novel", "run", "serve" ]
+
+[services.env]
+PORT = "24309"
+BASE_PATH = "/"

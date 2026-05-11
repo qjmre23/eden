@@ -1,0 +1,20 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "6qja3QlTT_MQDXBz8YurA"
+uri = "file://artifacts/eden-novel/assets/images/icon.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "36FmSVa2W3QDEovxLzFhI"
+uri = "file://artifacts/eden-novel/assets/images/placeholder_male.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "hjzIz5QddV65QSrrrhs5e"
+uri = "file://artifacts/eden-novel/assets/images/placeholder_female.png"
+type = "image"
+title = "generated_image"
