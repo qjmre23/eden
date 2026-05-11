@@ -1,17 +1,9 @@
 import { StorageService, type Novel, type Scene, type Memory, type ProgressionData } from "./storageService";
 import { InferenceService } from "./inferenceService";
 import { PresetService } from "./presetService";
-import { parseModelOutput, type ParsedScene } from "./tagParser";
+import { parseModelOutput, type ParsedScene, type CharacterMeta } from "./tagParser";
 import { GENRE_MAP } from "@/constants/genres";
 import { BUBBLE_COLORS } from "@/constants/bubbleColors";
-
-const DEFAULT_STATS: Record<string, number> = {};
-
-function buildStats(genre: string): Record<string, number> {
-  const genreDef = GENRE_MAP[genre];
-  if (!genreDef) return DEFAULT_STATS;
-  return Object.fromEntries(genreDef.stats.map((s) => [s.key, 10]));
-}
 
 export class OrchestrationService {
   private novel: Novel;
@@ -40,7 +32,7 @@ export class OrchestrationService {
     const worldStateStr = JSON.stringify(this.worldState, null, 2);
     const memorySummaries = memories
       .slice(0, 5)
-      .map((m, i) => `[Scene ${m.sceneIndex}] ${m.summary}`)
+      .map((m) => `[Scene ${m.sceneIndex}] ${m.summary}`)
       .join("\n");
 
     const charRoster = characters
@@ -105,19 +97,91 @@ export class OrchestrationService {
         .map((b) => b.text)
         .join(" ")
         .substring(0, 200),
-      characters: parsed.bubbles.filter((b) => b.speakerUid).map((b) => b.speakerUid!),
+      characters: [...new Set(parsed.bubbles.filter((b) => b.speakerUid).map((b) => b.speakerUid!))],
       location: parsed.location,
       emotionalTone: parsed.emotionState ?? "neutral",
       createdAt: Date.now(),
     };
     await StorageService.saveMemory(memory);
 
-    // Handle new characters
-    for (const name of parsed.newCharacters) {
-      const existingChars = await StorageService.getCharacters(this.novel.id);
-      const uid = `char_${String(existingChars.length + 1).padStart(3, "0")}`;
-      const colors = BUBBLE_COLORS;
-      const color = colors[existingChars.length % colors.length];
+    // Handle new characters — prefer full metadata from JSON, fall back to name-only entries
+    await this.processNewCharacters(parsed.newCharacterMeta, parsed.newCharacters);
+
+    // Update world state
+    const updatedWorld = { ...this.worldState };
+    if (parsed.location !== "Unknown") {
+      updatedWorld.currentLocation = parsed.location;
+      const locations = (updatedWorld.establishedLocations as string[]) ?? [];
+      if (!locations.includes(parsed.location)) {
+        updatedWorld.establishedLocations = [...locations, parsed.location];
+      }
+    }
+    updatedWorld.currentScene = sceneIndex;
+    const sceneCount = ((updatedWorld.sceneCountSinceChapter as number) ?? 0) + 1;
+    updatedWorld.sceneCountSinceChapter = sceneCount;
+    if (parsed.worldEvents.length > 0) {
+      updatedWorld.worldEvents = [
+        ...((updatedWorld.worldEvents as string[]) ?? []),
+        ...parsed.worldEvents,
+      ];
+    }
+    this.worldState = updatedWorld;
+    await StorageService.saveWorldState(this.novel.id, updatedWorld);
+
+    return parsed;
+  }
+
+  /**
+   * Process new characters from model output.
+   * Priority: full metadata (with uid from model) > name-only (auto-generate uid)
+   */
+  private async processNewCharacters(
+    metaList: CharacterMeta[],
+    nameOnlyList: string[]
+  ): Promise<void> {
+    const existingChars = await StorageService.getCharacters(this.novel.id);
+    const existingUids = new Set(existingChars.map((c) => c.uid));
+    const colorList = BUBBLE_COLORS;
+
+    // Process full-metadata characters first
+    for (const meta of metaList) {
+      if (existingUids.has(meta.uid)) continue; // Already exists — skip
+
+      const charCount = existingChars.length + [...existingUids].filter((u) => !existingChars.find((c) => c.uid === u)).length;
+      const color = colorList[existingChars.length % colorList.length];
+
+      await StorageService.saveCharacter({
+        id: StorageService.uid(),
+        novelId: this.novel.id,
+        uid: meta.uid,
+        name: meta.name,
+        age: meta.age,
+        gender: meta.gender,
+        role: meta.role,
+        status: "active",
+        affiliation: meta.affiliation,
+        relationship: "neutral",
+        traits: meta.traits,
+        secrets: [],
+        firstAppeared: 0,
+        portraitPath: this.resolvePortrait(meta.gender, meta.role),
+        bubbleColor: color,
+        metadata: {},
+      });
+      await StorageService.setBubbleColor(this.novel.id, meta.uid, color);
+      existingUids.add(meta.uid);
+      existingChars.push({} as any); // Bump count for color cycling
+    }
+
+    // Process name-only characters (no UID in model output — auto-generate)
+    for (const name of nameOnlyList) {
+      // Check if a character with this name already exists
+      const exists = existingChars.find((c) => c.name.toLowerCase() === name.toLowerCase());
+      if (exists) continue;
+
+      const uid = `char_${String(existingUids.size + 1).padStart(3, "0")}`;
+      const color = colorList[existingChars.length % colorList.length];
+
       await StorageService.saveCharacter({
         id: StorageService.uid(),
         novelId: this.novel.id,
@@ -131,35 +195,24 @@ export class OrchestrationService {
         relationship: "neutral",
         traits: [],
         secrets: [],
-        firstAppeared: sceneIndex,
+        firstAppeared: 0,
         portraitPath: "",
         bubbleColor: color,
         metadata: {},
       });
       await StorageService.setBubbleColor(this.novel.id, uid, color);
+      existingUids.add(uid);
+      existingChars.push({} as any);
     }
+  }
 
-    // Update world state
-    const updatedWorld = { ...this.worldState };
-    if (parsed.location !== "Unknown") {
-      updatedWorld.currentLocation = parsed.location;
-      const locations = (updatedWorld.establishedLocations as string[]) ?? [];
-      if (!locations.includes(parsed.location)) {
-        updatedWorld.establishedLocations = [...locations, parsed.location];
-      }
-    }
-    updatedWorld.currentScene = sceneIndex;
-    (updatedWorld.sceneCountSinceChapter as number) ? ((updatedWorld.sceneCountSinceChapter as number) + 1) : 1;
-    if (parsed.worldEvents.length > 0) {
-      updatedWorld.worldEvents = [
-        ...((updatedWorld.worldEvents as string[]) ?? []),
-        ...parsed.worldEvents,
-      ];
-    }
-    this.worldState = updatedWorld;
-    await StorageService.saveWorldState(this.novel.id, updatedWorld);
-
-    return parsed;
+  private resolvePortrait(gender: string, role: string): string {
+    // Returns path into assets/genres/<genre>/<subfolder>/
+    // Actual portrait files would be placed by the user
+    const g = gender.toLowerCase();
+    if (g === "female") return "placeholder_female";
+    if (g === "male") return "placeholder_male";
+    return "";
   }
 
   async generateChapterSummary(scenesSummaries: string[]): Promise<{ title: string; summary: string }> {
@@ -196,14 +249,6 @@ export class OrchestrationService {
   }
 
   async selectPilotChoice(choices: string[], context: string): Promise<number> {
-    const prompt = `${PresetService.getPilotPresets()}
-
-Context: ${context}
-Available choices:
-${choices.map((c, i) => `${i}. ${c}`).join("\n")}
-
-Which choice index best serves the narrative? Output ONLY a single integer (0-based index).`;
-
     const result = await InferenceService.infer({
       systemPrompt: PresetService.getPilotPresets(),
       userMessage: `Given the context, select a choice index (0-${choices.length - 1}): ${choices.map((c, i) => `[${i}] ${c}`).join(" | ")}`,
