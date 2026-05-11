@@ -7,6 +7,16 @@ export interface ParsedBubble {
   style?: "bold" | "italic" | "whisper" | "thought" | "normal";
 }
 
+export interface CharacterMeta {
+  uid: string;
+  name: string;
+  gender: string;
+  role: string;
+  age: string;
+  traits: string[];
+  affiliation: string;
+}
+
 export interface ParsedScene {
   location: string;
   interactionMode: InteractionMode;
@@ -14,7 +24,10 @@ export interface ParsedScene {
   choices: string[];
   levelUp: boolean;
   levelUpData?: Record<string, unknown>;
+  /** Legacy: just names, from tags without JSON metadata */
   newCharacters: string[];
+  /** Full character metadata parsed from JSON blocks after new_character tags */
+  newCharacterMeta: CharacterMeta[];
   characterUpdates: Array<{ uid: string; field: string; value: string }>;
   chapterEnd: boolean;
   pilotPause?: string;
@@ -36,6 +49,31 @@ function parseTagStr(tagStr: string): ParsedTag {
   return { type, value: params[0], params };
 }
 
+/**
+ * Tries to find and parse a JSON object anywhere in the given raw string.
+ * Returns null if no valid JSON object is found.
+ */
+function extractFirstJson(text: string): Record<string, unknown> | null {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+  // Walk forward to find a matching closing brace
+  let depth = 0;
+  let end = -1;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}") {
+      depth--;
+      if (depth === 0) { end = i; break; }
+    }
+  }
+  if (end === -1) return null;
+  try {
+    return JSON.parse(text.substring(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
 export function parseModelOutput(raw: string): ParsedScene {
   const scene: ParsedScene = {
     location: "Unknown",
@@ -44,6 +82,7 @@ export function parseModelOutput(raw: string): ParsedScene {
     choices: [],
     levelUp: false,
     newCharacters: [],
+    newCharacterMeta: [],
     characterUpdates: [],
     chapterEnd: false,
     worldEvents: [],
@@ -56,6 +95,9 @@ export function parseModelOutput(raw: string): ParsedScene {
   let currentStyle: ParsedBubble["style"] = "normal";
   let insideScene = false;
   let pendingText = "";
+  // After seeing a new_character tag, we watch the next few lines for a JSON metadata block
+  let pendingNewCharName: string | null = null;
+  let pendingNewCharLineBuffer = "";
 
   function flushPending() {
     const trimmed = pendingText.trim();
@@ -68,8 +110,53 @@ export function parseModelOutput(raw: string): ParsedScene {
     pendingText = "";
   }
 
-  for (const line of lines) {
+  function tryFlushNewCharMeta() {
+    if (!pendingNewCharName) return;
+    const json = extractFirstJson(pendingNewCharLineBuffer);
+    if (json && json.uid) {
+      scene.newCharacterMeta.push({
+        uid: String(json.uid),
+        name: String(json.name ?? pendingNewCharName),
+        gender: String(json.gender ?? "unknown"),
+        role: String(json.role ?? "character"),
+        age: String(json.age ?? "Unknown"),
+        traits: Array.isArray(json.traits) ? json.traits.map(String) : [],
+        affiliation: String(json.affiliation ?? "Unknown"),
+      });
+    } else {
+      // No JSON metadata found — record name only, uid will be auto-generated
+      scene.newCharacters.push(pendingNewCharName);
+    }
+    pendingNewCharName = null;
+    pendingNewCharLineBuffer = "";
+  }
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    const line = lines[lineIdx];
     const tagMatches = [...line.matchAll(TAG_REGEX)];
+
+    // If we're collecting lines for a new_character JSON block
+    if (pendingNewCharName !== null) {
+      // Stop collecting if we hit another tag line (next scene element)
+      const hasOtherTag = tagMatches.some((m) => {
+        const t = parseTagStr(m[1]);
+        return t.type !== "new_character";
+      });
+      if (hasOtherTag || pendingNewCharLineBuffer.length > 800) {
+        tryFlushNewCharMeta();
+        // Fall through to process this line normally
+      } else {
+        pendingNewCharLineBuffer += "\n" + line;
+        // If this line contains a closing brace, try to parse now
+        if (line.includes("}")) {
+          const json = extractFirstJson(pendingNewCharLineBuffer);
+          if (json && json.uid) {
+            tryFlushNewCharMeta();
+          }
+        }
+        continue;
+      }
+    }
 
     if (tagMatches.length === 0) {
       if (insideScene && line.trim()) {
@@ -94,6 +181,7 @@ export function parseModelOutput(raw: string): ParsedScene {
           break;
         case "scene_end":
           flushPending();
+          tryFlushNewCharMeta();
           insideScene = false;
           break;
         case "location":
@@ -106,6 +194,8 @@ export function parseModelOutput(raw: string): ParsedScene {
           break;
         case "speaker_uid":
           flushPending();
+          // If pending new_char metadata, try to flush before switching speaker
+          if (pendingNewCharName) tryFlushNewCharMeta();
           currentSpeakerUid = tag.value;
           currentStyle = "normal";
           break;
@@ -122,7 +212,12 @@ export function parseModelOutput(raw: string): ParsedScene {
           if (tag.value === "true") scene.levelUp = true;
           break;
         case "new_character":
-          if (tag.value) scene.newCharacters.push(tag.value);
+          if (tag.value) {
+            // Start collecting lines for JSON metadata
+            pendingNewCharName = tag.value;
+            // Include the rest of this line (JSON may start on same line)
+            pendingNewCharLineBuffer = line.substring(lastIndex);
+          }
           break;
         case "character_update":
           if (tag.params && tag.params.length >= 3) {
@@ -176,12 +271,13 @@ export function parseModelOutput(raw: string): ParsedScene {
   if (pendingText.trim() && insideScene) {
     flushPending();
   }
+  tryFlushNewCharMeta();
 
   if (scene.choices.length === 0 && scene.interactionMode === "decision") {
     scene.interactionMode = "cinematic";
   }
 
-  // Try to extract JSON level up data
+  // Extract JSON level up data
   if (scene.levelUp) {
     const jsonMatch = raw.match(/\{[^}]*"rank_before"[^}]*\}/s);
     if (jsonMatch) {
