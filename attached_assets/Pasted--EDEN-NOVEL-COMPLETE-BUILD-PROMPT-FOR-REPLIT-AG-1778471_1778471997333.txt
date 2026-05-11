@@ -1,0 +1,800 @@
+==================================================
+EDEN NOVEL — COMPLETE BUILD PROMPT FOR REPLIT AGENT
+VERSION 2.0 — FULLY EXPANDED
+==================================================
+
+You are an agent. Read this entire prompt before writing a single line of code.
+Do not skip sections. Do not summarize. Do not make assumptions.
+Execute everything listed here exactly as described.
+If a file is listed, create it. If a folder is listed, create it.
+If a system is described, implement it fully.
+Do not stop halfway. Do not leave placeholder "TODO" comments in logic code.
+The only acceptable TODOs are inside .preset files, which are content files the user will fill later.
+
+==================================================
+PROJECT OVERVIEW
+==================================================
+
+Build a Flutter Android application called "Eden Novel."
+
+Eden Novel is an AI-powered messenger-style narrative engine that combines:
+- Visual novel storytelling
+- Messenger-style multi-character dialogue
+- Local AI model inference (NO API calls — model runs on-device)
+- Cinematic autoplay (Pilot Mode)
+- Persistent character identity and portrait mapping
+- Modular genre packs (20 genres)
+- Dynamic character databases
+- Universal leveling and progression system
+- Skill trees, stat allocation, AI-generated abilities
+- Expandable world state and character metadata
+- Preset-driven orchestration engine
+- Ask Eden narrative assistant
+- Multi-novel management with timeline branching
+
+==================================================
+CRITICAL: LOCAL MODEL — NO API CALLS
+==================================================
+
+This app does NOT call any external API.
+Do NOT use OpenAI, Anthropic, Gemini, or any cloud LLM API.
+Do NOT import http packages for AI inference purposes.
+Do NOT add API key fields anywhere in the app.
+
+The app uses a locally downloaded GGUF model running on-device.
+
+Model to use:
+  Name: Qwen3-VL-8B-Instruct-Q8_0.gguf
+  Download URL:
+  https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3VL-8B-Instruct-Q8_0.gguf?download=true
+
+Model storage path on Android:
+  /storage/emulated/0/models/
+
+Model inference:
+  Use llama.cpp Flutter binding, flutter_llama, or a compatible local inference Flutter package.
+  The inference engine must load .gguf files directly from the filesystem.
+  Inference runs on the device CPU/GPU. No server required.
+  The app must call the model synchronously per scene generation request.
+  Stream tokens if the package supports it — show text appearing word by word in bubbles.
+
+==================================================
+FIRST LAUNCH — MODEL SETUP SCREEN
+==================================================
+
+When the app is opened for the first time and no model is detected:
+- Show a fullscreen setup screen (not dismissable)
+- This screen replaces the main app entirely until a model is confirmed
+
+The setup screen contains:
+
+HEADER:
+  - App logo or name "Eden Novel"
+  - Subtitle: "A local AI is required to run this app."
+
+OPTION A — "Download Model" button:
+  - On tap, begins downloading the GGUF model from:
+    https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3VL-8B-Instruct-Q8_0.gguf?download=true
+  - Shows a circular or linear progress bar with percentage
+  - Shows download speed (MB/s) and estimated time remaining
+  - Shows file size progress: "X.XX GB / 8.XX GB"
+  - On completion, verifies the file exists and is not 0 bytes
+  - Stores file to: /data/obb/<package_name>/Qwen3VL-8B-Instruct-Q8_0.gguf
+  - On success: shows "Model ready. Loading app..." then transitions to main app
+  - On failure: shows error message with retry button
+
+OPTION B — "Check Folder" button:
+  - On tap, scans /storage/emulated/0/models/ for any file ending in .gguf
+  - If found: shows the filename, file size, and a "Use This Model" confirm button
+  - On confirm: saves the path to SharedPreferences and loads the main app
+  - If not found: shows "No model found in /storage/emulated/0/models/. Please place a .gguf file there and try again."
+  - Shows a refresh/retry button
+
+STORAGE PERMISSION:
+  - Before checking folder, request READ_EXTERNAL_STORAGE and MANAGE_EXTERNAL_STORAGE permissions
+  - Handle Android 11+ scoped storage properly
+  - If permission denied, show explanation and settings redirect button
+
+PERSISTENCE:
+  - Save detected model path to SharedPreferences key: "model_path"
+  - On every app launch, check SharedPreferences first
+  - If "model_path" exists and file still exists on disk, skip setup screen
+  - If file is missing (deleted externally), show setup screen again
+
+==================================================
+FLUTTER FRAMEWORK — FULL TECHNICAL REQUIREMENTS
+==================================================
+
+Framework: Flutter (Dart)
+Target Platform: Android only (minSdkVersion 26, targetSdkVersion 34)
+State Management: Provider or Riverpod (pick one and use it consistently everywhere)
+Navigation: GoRouter or Navigator 2.0 with named routes
+Local Database: sqflite (SQLite)
+Preferences: shared_preferences
+HTTP (for model download only): dio package (supports progress tracking)
+File System: path_provider + dart:io
+Permissions: permission_handler
+Animations: flutter_animate or built-in AnimationController
+Local Inference: flutter_llama or llama_cpp_dart or compatible GGUF package
+
+Do NOT use Firebase.
+Do NOT use Supabase.
+Do NOT use any cloud database as primary storage.
+MongoDB sync is secondary and optional — only activates when internet is available.
+
+pubspec.yaml must include all required packages.
+The agent must run flutter pub get after writing pubspec.yaml.
+The agent must resolve any dependency conflicts before proceeding.
+
+==================================================
+FULL PROJECT FOLDER STRUCTURE — CREATE ALL OF THESE
+==================================================
+
+eden_novel/
+├── android/app/src/main/AndroidManifest.xml  (with all required permissions)
+├── assets/
+│   ├── genres/ (20 genre folders — see genre section)
+│   └── ui/ (icons, animations, placeholder portraits)
+├── lib/
+│   ├── main.dart
+│   ├── app.dart
+│   ├── routes.dart
+│   ├── core/ (constants, theme, extensions, utils)
+│   ├── database/ (database_helper, migrations, models for all 12 tables)
+│   ├── services/ (13 services: model, orchestration, preset_manager, portrait, world_state, progression, memory, chapter, novel, ask_eden, pilot, sync, validation)
+│   ├── parsers/ (narrative_parser, tag_parser, choice_parser, metadata_parser)
+│   ├── screens/ (15 screens in organized subfolders)
+│   └── widgets/ (chat bubbles, choice buttons, progression widgets, common widgets)
+└── presets/ (22 category folders, 265+ preset files)
+
+==================================================
+ANDROIDMANIFEST.XML — REQUIRED PERMISSIONS
+==================================================
+
+The AndroidManifest.xml must include ALL of the following:
+
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+
+The application tag must include:
+android:requestLegacyExternalStorage="true"
+android:largeHeap="true"
+
+The largeHeap flag is required because the GGUF model is very large and needs heap space during loading.
+
+==================================================
+IMAGE ASSETS — NO AI GENERATION
+==================================================
+
+The app does NOT generate character portraits using AI.
+
+All character portrait images are manually placed by the user inside the correct genre folders.
+The app assigns portraits procedurally from those pools at runtime.
+Portrait images are .png files in portrait orientation.
+The app reads them from the assets/genres/ folder tree at runtime.
+
+PORTRAIT ASSIGNMENT FLOW:
+1. AI generates a new character in the story
+2. Orchestration engine reads the character's gender/role tag from the output
+3. PortraitService scans the correct genre subfolder (e.g. assets/genres/zombie/female/)
+4. It gets a list of all .png files in that folder
+5. It randomly selects one that has NOT already been assigned in this novel
+6. It saves the mapping: { character_uid, portrait_path } to SQLite
+7. All future renders of that character use the saved portrait_path
+8. If the folder is empty, use a default silhouette placeholder image
+
+The silhouette placeholder images must be included in assets/ui/:
+- assets/ui/placeholder_male.png
+- assets/ui/placeholder_female.png
+- assets/ui/placeholder_unknown.png
+
+==================================================
+GENRE PACKS — 20 GENRES — FULL FOLDER STRUCTURE
+==================================================
+
+For EACH of the 20 genres, create ALL listed subfolders.
+Inside EACH subfolder, create a README.md with:
+"Place portrait images here (PNG format, portrait orientation recommended).
+Images will be randomly assigned to matching character types in this genre."
+
+GENRES AND THEIR SUBFOLDERS:
+
+zombie: mc, female, male, enemies, bosses, npcs, soldiers, survivors, elites, companions, villains, faction_leaders, side_characters, scientists, doctors, infected, mutants, raiders, refugees, militia
+
+cultivation: mc, female, male, enemies, bosses, npcs, elites, companions, villains, faction_leaders, side_characters, teachers, spirits, beasts, demons, angels, sect_elders, disciples, merchants, alchemists, array_masters
+
+school: mc, female, male, npcs, companions, villains, side_characters, teachers, classmates, principals, club_members, rivals, bullies, love_interests, staff, parents, transfer_students
+
+cyberpunk: mc, female, male, enemies, bosses, npcs, elites, companions, villains, faction_leaders, side_characters, hackers, officers, robots, corp_agents, netrunners, street_gangs, mercs, scientists
+
+fantasy: mc, female, male, enemies, bosses, npcs, elites, companions, villains, faction_leaders, side_characters, spirits, beasts, demons, angels, nobles, merchants, mages, knights, priests, royalty, assassins, dragons
+
+mafia: mc, female, male, enemies, bosses, npcs, companions, villains, faction_leaders, side_characters, gang_members, criminals, informants, enforcers, underbosses, police, lawyers, corrupt_officials
+
+romance: mc, female, male, npcs, companions, side_characters, love_interests, rivals, family, friends, exes, mentors
+
+horror: mc, female, male, enemies, bosses, npcs, companions, villains, side_characters, monsters, cultists, paranormal, investigators, victims, possessed
+
+detective: mc, female, male, npcs, companions, villains, side_characters, detectives, criminals, suspects, witnesses, police, lawyers, informants, victims
+
+space_scifi: mc, female, male, enemies, bosses, npcs, companions, villains, faction_leaders, side_characters, aliens, robots, scientists, officers, pilots, engineers, soldiers, diplomats, merchants
+
+military_war: mc, female, male, enemies, bosses, npcs, companions, villains, faction_leaders, side_characters, soldiers, officers, generals, medics, snipers, civilians, spies, prisoners
+
+apocalypse: mc, female, male, enemies, bosses, npcs, companions, villains, faction_leaders, side_characters, survivors, raiders, refugees, leaders, scientists, children, cultists
+
+historical: mc, female, male, enemies, bosses, npcs, companions, villains, faction_leaders, side_characters, nobles, royalty, soldiers, merchants, priests, scholars, servants, assassins
+
+survival: mc, female, male, enemies, bosses, npcs, companions, villains, side_characters, survivors, wildlife, traders, hunters, scouts, scientists
+
+superpower: mc, female, male, enemies, bosses, npcs, companions, villains, faction_leaders, side_characters, heroes, antiheroes, organization_agents, scientists, civilians, trainers
+
+isekai: mc, female, male, enemies, bosses, npcs, companions, villains, faction_leaders, side_characters, spirits, beasts, demons, angels, nobles, merchants, royalty, gods, heroes, guides, summoners
+
+vampire: mc, female, male, enemies, bosses, npcs, companions, villains, faction_leaders, side_characters, vampires, hunters, thralls, nobles, werewolves, witches, humans, half_bloods
+
+slice_of_life: mc, female, male, npcs, companions, side_characters, family, friends, coworkers, neighbors, love_interests, mentors, shopkeepers
+
+thriller: mc, female, male, enemies, bosses, npcs, companions, villains, side_characters, agents, informants, targets, assassins, police, politicians, witnesses
+
+crime_noir: mc, female, male, enemies, bosses, npcs, companions, villains, side_characters, detectives, criminals, lawyers, corrupt_officials, informants, femme_fatales, witnesses, victims
+
+==================================================
+MULTI-CHARACTER DIALOGUE ENGINE
+==================================================
+
+The AI outputs structured conversational packets. Flutter maps them to messenger chat bubbles.
+
+Each bubble has:
+- CircleAvatar with character portrait
+- Character name label above bubble
+- Bubble container with rounded corners
+- Text content (streaming if supported)
+- Unique bubble color per character (assigned once, stored in SQLite)
+- Typing animation (3 dots) before text appears
+
+Narrator lines:
+- Full-width gray bar
+- Italic text, no avatar
+
+Supported: 1 to 10+ simultaneous speakers per scene.
+Auto-scroll to newest bubble.
+Delay between bubbles: 300ms minimum.
+
+==================================================
+PERSISTENT PORTRAIT ASSIGNMENT SYSTEM
+==================================================
+
+File: lib/services/portrait_service.dart
+
+assignPortrait(novelId, characterUid, role, gender, genre):
+  1. Check SQLite for existing portrait_path for this characterUid
+  2. If found, return it
+  3. If not found:
+     a. Build folder path: assets/genres/<genre>/<role_folder>/
+     b. List all .png files in folder via rootBundle
+     c. Get all already-assigned portraits in this novel
+     d. Exclude assigned ones from pool
+     e. If empty pool, allow reuse
+     f. Randomly select one
+     g. Save to SQLite
+     h. Return path
+
+Fallback if folder empty: assets/ui/placeholder_male.png or placeholder_female.png
+
+==================================================
+ADAPTIVE INTERACTION SYSTEM
+==================================================
+
+File: lib/parsers/tag_parser.dart
+
+Four interaction modes, switched by /**interaction_mode:X**/ tags:
+
+CINEMATIC: Hide input, show "Tap to continue" or auto-advance in Pilot Mode
+PASSIVE: Hide input, bubbles appear automatically, no action needed
+DECISION: Show choice buttons (one per /**choice**/ tag) + always a "Custom Action" button
+ROLEPLAY: Show text input + send button, user types freely
+
+==================================================
+PILOT MODE
+==================================================
+
+File: lib/services/pilot_service.dart
+
+When active, the AI controls story decisions.
+PilotService queries the local model with context to select the best choice.
+NEVER uses Random(). Always queries the model.
+
+Decision prompt includes:
+- Current genre
+- Last 3 scene summaries
+- Character motivations
+- MC emotional state
+- Current arc goal
+
+Auto-pause on tags: /**pilot_pause:major_death**/, /**pilot_pause:moral_dilemma**/,
+/**pilot_pause:relationship_turn**/, /**pilot_pause:branch_event**/
+
+==================================================
+UNIVERSAL LEVELING AND PROGRESSION SYSTEM
+==================================================
+
+File: lib/services/progression_service.dart
+
+Genre stat sets (partial list — implement ALL 20 genres):
+
+zombie:       Core Level, Mutation Stability, Infection Evolution, Survival Rank, Biomass Adaptation, Combat Instinct, Scavenging
+school:       Reputation, Intelligence, Athletic Ability, Social Influence, Club Rank, Academic Score, Leadership
+fantasy:      Mana Capacity, Swordsmanship, Blessing Rank, Guild Reputation, Elemental Affinity, Magic Control, Endurance
+cyberpunk:    Neural Sync, Implant Stability, Hacking Skill, Threat Rating, Corporate Influence, Reflex Speed, Black Market Rep
+romance:      Trust, Emotional Bond, Relationship Stage, Intimacy Progression, Emotional Stability, Charisma, Empathy
+cultivation:  Realm Level, Spiritual Root Purity, Dao Comprehension, Sect Rank, Artifact Proficiency, Qi Density, Mental Fortitude
+military_war: Combat Rank, Tactical Skill, Unit Loyalty, Battlefield Experience, Command Authority, Endurance, Morale
+mafia:        Influence, Street Cred, Loyalty Rating, Territory Control, Fear Rating, Negotiation, Combat Skill
+horror:       Sanity, Fear Resistance, Survival Instinct, Occult Knowledge, Stealth, Endurance, Perception
+detective:    Deduction, Evidence Gathering, Network Contacts, Intimidation, Observation, Case Reputation, Legal Knowledge
+space_scifi:  Neural Interface, Piloting, Engineering Skill, Combat Training, Alien Language, Rank, Exploration Points
+apocalypse:   Survival Rank, Group Loyalty, Resource Management, Combat Level, Fortification Skill, Leadership, Endurance
+historical:   Nobility Rank, Political Influence, Combat Mastery, Court Reputation, Wealth, Loyalty, Strategic Mind
+survival:     Endurance, Foraging, Crafting, Navigation, Fire Mastery, Hunting, Shelter Building
+superpower:   Power Level, Control Mastery, Threat Class, Hero Rank, Public Reputation, Combat Score, Stamina
+isekai:       Adventurer Rank, Magic Proficiency, World Adaptation, Party Reputation, Blessing Level, Combat Level, Charisma
+vampire:      Blood Rank, Bloodline Purity, Dominion, Age Power, Sunlight Resistance, Influence, Feeding Control
+slice_of_life:Social Bonds, Life Experience, Happiness, Skill Mastery, Reputation, Relationships, Personal Growth
+thriller:     Threat Assessment, Survival Instinct, Network Trust, Deception, Combat Readiness, Intelligence, Endurance
+crime_noir:   Street Reputation, Case Closed Count, Police Heat, Underworld Trust, Combat Skill, Deduction, Contacts
+
+LEVEL UP TRIGGER:
+  Parse /**level_up:true**/ from model output.
+  Query model for JSON: { rank_before, rank_after, stat_increases, unlocked_skill, bonus_choices }
+  Show LevelUpOverlay → user allocates points → confirm → save to SQLite.
+
+==================================================
+LEVEL UP SCREEN — CINEMATIC OVERLAY
+==================================================
+
+File: lib/screens/progression/level_up_overlay.dart
+
+ANIMATION SEQUENCE:
+1. Black overlay fades in (300ms)
+2. "LEVEL UP" slams in from above with scale animation
+3. Rank text fades in
+4. Stat increases slide in left to right (150ms apart each)
+5. Skill unlock appears with glow
+6. Bonus choices slide in from below
+7. Confirm button pulses
+
+VISUAL STYLE: Dark background, gold rank text, green stat increases, purple skill, anime-RPG aesthetic.
+
+STAT ALLOCATION:
+- Shows unspent points
+- [+] and [-] buttons per stat
+- Real-time running total
+- Cannot exceed available points
+
+==================================================
+AI-GENERATED SKILLS
+==================================================
+
+Prompt to model on skill unlock:
+"Generate ONE unique skill for a [genre] story character. Output ONLY JSON:
+{ 'name': '...', 'description': '...', 'effects': [...], 'rarity': 'common|rare|epic|legendary', 'evolution_hint': '...' }"
+
+Parse JSON. Validate fields. Fallback to genre hardcoded list if parsing fails.
+Save to skill_registry table.
+
+Fallback skills (5+ per genre, ALL 20 genres must have fallbacks):
+zombie: Survivor's Instinct, Mutation Sense, Blood Trail, Iron Stomach, Scavenger Eye
+fantasy: Mana Pulse, Blade Aura, Stone Skin, Wind Step, Spirit Sight
+cultivation: Qi Spiral, Iron Body, Dragon Breath, Cloud Step, Dao Eye
+cyberpunk: Ghost Protocol, Neural Spike, Data Burn, Reflex Boost, System Crack
+school: Study Focus, Social Read, Crowd Control, Iron Will, Silent Influence
+(add 5+ for each remaining genre)
+
+==================================================
+SKILL TREE SYSTEM
+==================================================
+
+File: lib/screens/progression/skill_tree_screen.dart
+
+SkillTreeNode model: id, parentId, skillName, isUnlocked, isHidden, pathName, requiredLevel, requiredSkills, genre
+
+Visual tree with CustomPainter or InteractiveViewer.
+Locked nodes grayed. Hidden nodes shown as "???".
+Pinch to zoom. Tap for details.
+
+Example paths:
+zombie: Mutation Path, Hunter Path, Hive Path, Survivor Path
+fantasy: Mage Path, Knight Path, Necromancer Path, Summoner Path
+All paths 3 tiers minimum.
+
+==================================================
+ENVIRONMENT AND PLACE NAME SYSTEM
+==================================================
+
+Generate contextually appropriate locations per genre.
+Store in world state JSON under "established_locations".
+Reuse consistently. Never give the same location two names.
+
+Genre examples:
+isekai: Ruined Catacombs, Forgotten Kingdom of Elaris, Spirit Vein Forest
+zombie: Collapsed Subway Tunnel, Abandoned Hospital Ward, Fortified Overpass
+school: Rooftop Garden, Student Council Room, Old Gymnasium
+cultivation: Spirit Vein Cave, Black Mountain Peak, Thousand Sword Gorge
+cyberpunk: Neon District Sublevel 7, Grid Sector CC-9, Underground Market Row
+
+==================================================
+CHARACTER DATABASE PANEL
+==================================================
+
+File: lib/screens/characters/character_panel.dart
+
+Opens as modal or fullscreen.
+Shows ONLY characters from the CURRENT active novel.
+Reloads when novel changes.
+
+Universal fields: portrait, full name, age, status, affiliation, relationship with player, traits, secrets, first appeared.
+
+Genre-specific fields rendered dynamically from metadata_json.
+All unknown metadata keys are displayed as "Label: Value".
+
+==================================================
+AI ORCHESTRATION LAYER
+==================================================
+
+File: lib/services/orchestration_service.dart
+
+FLOW PER SCENE:
+1. Read world state from SQLite
+2. PresetManager stacks relevant presets
+3. MemoryService retrieves last 5 scene summaries + relationship data + locations
+4. Build full prompt: [system presets] + [world state] + [memories] + [context] + [last 3 actions]
+5. ModelService sends to local GGUF model
+6. TagParser + NarrativeParser + MetadataParser process output
+7. ValidationService checks all fields
+8. Update SQLite (scenes, characters, world state, relationships, progression)
+9. Queue overlays if level_up or skill_unlock tags found
+10. Render parsed scene to StoryScreen
+
+==================================================
+STRUCTURED NARRATIVE MARKUP PROTOCOL
+==================================================
+
+File: lib/parsers/tag_parser.dart
+
+ALL SUPPORTED TAGS (every one must be handled):
+/**scene_start**/, /**scene_end**/
+/**location:Name**/, /**location_change:Name**/
+/**interaction_mode:cinematic|decision|roleplay|passive**/
+/**speaker_uid:char_XXX**/
+/**choice**/ text
+/**level_up:true**/
+/**new_character:Name**/
+/**character_update:uid:field:value**/
+/**chapter_end:true**/
+/**pilot_pause:reason**/
+/**emotion:state**/
+/**pause:milliseconds**/
+/**bold**/ text /**endbold**/
+/**italic**/ text /**enditalic**/
+/**whisper**/ text /**endwhisper**/
+/**thought**/ text /**endthought**/
+/**relationship_update:uid:type:value**/
+/**skill_unlock:SkillName**/
+/**world_event:EventName**/
+/**faction_change:Name:value**/
+
+Unknown tags: log and skip. Never crash.
+
+==================================================
+MULTI-NOVEL SYSTEM
+==================================================
+
+Each novel has isolated SQLite data filtered by novel_id.
+Switching novels never mixes data.
+
+Novel creation flow:
+1. Enter title
+2. Select genre
+3. Optional story seed
+4. Confirm → create SQLite records → begin story
+
+==================================================
+CHAPTER SYSTEM
+==================================================
+
+Auto-generate chapters on:
+- /**chapter_end:true**/ tag
+- Every 10 major scene renders
+- Manual button
+
+Chapter generation: query model for { title, summary } JSON from last 10 scene summaries.
+Save to chapters table with character snapshot.
+
+==================================================
+TIMELINE BRANCHING
+==================================================
+
+On chapter replay + change:
+Dialog: "Override the timeline? Yes / No"
+Yes: Clone world state at chapter snapshot, create new timeline, all future scenes use new timeline.
+No: Read-only mode.
+
+Timeline screen shows visual tree of all branches.
+
+==================================================
+ASK EDEN SYSTEM
+==================================================
+
+File: lib/services/ask_eden_service.dart
+
+Narrative assistant. NOT a roleplay character.
+Prompt: loads chapter summaries + character data + world state.
+Answers factual story questions only.
+Cannot change story state or execute commands.
+
+==================================================
+PRESET SYSTEM — EXPLANATION
+==================================================
+
+Presets are .preset plain text files loaded at startup by PresetManager.
+Each contains behavioral instructions for a specific AI task.
+They are injected into orchestration prompts before model calls.
+
+Every .preset file header:
+---
+PRESET: [name]
+PURPOSE: [description]
+STATUS: EMPTY — paste your instructions here
+---
+
+PresetManager (lib/services/preset_manager.dart):
+- Scans all /presets/ subfolders on startup
+- Stores Map<String, String> keyed by filename
+- stackPresets(List<String>) → concatenated string
+- getPreset(String) → single preset content
+
+==================================================
+ALL PRESET FILES — CREATE EVERY SINGLE ONE
+(265+ files across 22 folders — see main document for full file list)
+==================================================
+
+/presets/genre/ — 23 files
+zombie_genre.preset, cultivation_genre.preset, school_genre.preset, cyberpunk_genre.preset,
+fantasy_genre.preset, mafia_genre.preset, romance_genre.preset, horror_genre.preset,
+detective_genre.preset, space_scifi_genre.preset, military_war_genre.preset, apocalypse_genre.preset,
+historical_genre.preset, survival_genre.preset, superpower_genre.preset, isekai_genre.preset,
+vampire_genre.preset, slice_of_life_genre.preset, thriller_genre.preset, crime_noir_genre.preset,
+genre_selection.preset, genre_pack_validation.preset, world_state_schema.preset
+
+/presets/progression/ — 24 files
+leveling_system.preset, skill_tree.preset, ai_skill_generation.preset, progression_balance.preset,
+stat_growth.preset, hidden_evolution.preset, point_allocation.preset, rank_system.preset,
+class_system.preset, evolution_system.preset, relationship_progression.preset, reputation_progression.preset,
+zombie_progression.preset, school_progression.preset, fantasy_progression.preset, cyberpunk_progression.preset,
+romance_progression.preset, cultivation_progression.preset, military_progression.preset, isekai_progression.preset,
+universal_progression_logic.preset, progression_trigger_detection.preset, hidden_progression_paths.preset,
+procedural_skill_tree.preset
+
+/presets/ui/ — 17 files
+level_up_screen.preset, skill_tree_ui.preset, stat_allocation_ui.preset, cinematic_overlay.preset,
+messenger_bubble_ui.preset, character_panel_ui.preset, world_panel_ui.preset, status_panel_ui.preset,
+inventory_ui.preset, chapter_history_ui.preset, novel_select_ui.preset, ask_eden_ui.preset,
+skill_card_ui.preset, progression_bar_ui.preset, timeline_branch_ui.preset, genre_picker_ui.preset,
+model_setup_ui.preset
+
+/presets/combat/ — 13 files
+combat_scene.preset, battle_flow.preset, attack_sequence.preset, tactical_moment.preset,
+group_combat.preset, boss_encounter.preset, stealth_combat.preset, magical_combat.preset,
+cyberpunk_combat.preset, zombie_combat.preset, survival_combat.preset, combat_outcome.preset,
+injury_system.preset
+
+/presets/world/ — 13 files
+procedural_lore_expansion.preset, dynamic_world_evolution.preset, environment_generation.preset,
+location_naming.preset, world_state_persistence.preset, faction_system.preset, political_system.preset,
+economy_currency.preset, npc_schedule.preset, world_event_generator.preset, time_progression.preset,
+disaster_event.preset, war_state.preset
+
+/presets/character/ — 17 files
+character_metadata_expansion.preset, emotional_continuity.preset, relationship_update.preset,
+character_introduction.preset, character_exit_death.preset, character_relationship_update.preset,
+character_status_update.preset, character_lore_generator.preset, character_portrait_assignment.preset,
+dynamic_character_creation.preset, dynamic_label_generation.preset, character_encyclopedia.preset,
+character_uid_mapping.preset, companion_system.preset, villain_behavior.preset, crowd_npc.preset,
+mc_status.preset
+
+/presets/orchestration/ — 15 files
+orchestration_core.preset, context_builder.preset, token_optimization.preset, world_state_reader.preset,
+preset_stacking.preset, event_scheduling.preset, narrative_controller.preset, scene_mode_selector.preset,
+branch_tracker.preset, output_validator.preset, parser_repair.preset, pilot_mode_controller.preset,
+autopilot_decision_logic.preset, level_up_trigger.preset, skill_unlock_trigger.preset
+
+/presets/memory/ — 11 files
+story_compression.preset, long_term_archive.preset, memory_retrieval.preset,
+relevant_memory_injection.preset, retrieval_query.preset, narrative_state_validation.preset,
+prompt_boundary_protection.preset, memory_conflict_resolver.preset, context_window_budget.preset,
+short_term_cache.preset, chapter_state_snapshot.preset
+
+/presets/interaction/ — 13 files
+decision_mode.preset, open_roleplay_mode.preset, cinematic_mode.preset, passive_dialogue_mode.preset,
+combat_interaction.preset, negotiation_interaction.preset, romance_interaction.preset,
+betrayal_moment.preset, emotional_breakdown.preset, flashback_scene.preset, time_skip.preset,
+villain_pov.preset, group_conversation.preset
+
+/presets/formatting/ — 13 files
+structured_output_formatting.preset, ui_tag_output.preset, hidden_metadata_output.preset,
+message_bubble_formatting.preset, interaction_mode_output.preset, button_choice_output.preset,
+emotional_formatting.preset, parser_safety_rules.preset, anti_repetition.preset,
+anti_ai_generic_dialogue.preset, vulgar_mature_dialogue.preset, dialogue_realism.preset,
+cinematic_scene_formatting.preset
+
+/presets/ask_eden/ — 8 files
+ask_eden_core.preset, ask_eden_lore_explanation.preset, ask_eden_character_summary.preset,
+ask_eden_timeline_explanation.preset, ask_eden_relationship_analysis.preset, ask_eden_event_recap.preset,
+ask_eden_world_explanation.preset, ask_eden_system_explainer.preset
+
+/presets/relationship/ — 10 files
+relationship_system.preset, trust_system.preset, romance_progression.preset, rivalry_system.preset,
+loyalty_system.preset, faction_standing.preset, relationship_panel.preset, reputation_system.preset,
+fear_system.preset, hatred_tracking.preset
+
+/presets/environment/ — 11 files
+environment_generation.preset, place_name_generator.preset, location_consistency.preset,
+isekai_environment.preset, zombie_environment.preset, school_environment.preset,
+cultivation_environment.preset, cyberpunk_environment.preset, fantasy_environment.preset,
+survival_environment.preset, atmospheric_description.preset
+
+/presets/runtime/ — 13 files
+local_llm_runtime.preset, sqlite_persistence.preset, mongodb_sync.preset, cloud_sync.preset,
+sync_conflict_resolution.preset, preset_versioning.preset, offline_runtime.preset,
+session_recovery.preset, save_restore.preset, genre_asset_loader.preset,
+asset_pool_assignment.preset, model_loader.preset, model_inference_config.preset
+
+/presets/dialogue/ — 11 files
+multi_character_dialogue.preset, speaker_selection.preset, interruption_system.preset,
+crowd_response.preset, side_character_banter.preset, companion_dialogue.preset,
+antagonist_dialogue.preset, whisper_system.preset, internal_monologue.preset,
+radio_chatter.preset, negotiation_dialogue.preset
+
+/presets/pilot/ — 6 files
+pilot_mode_core.preset, pilot_autopilot_decision.preset, pilot_pause_triggers.preset,
+pilot_cinematic_continuation.preset, pilot_character_autonomy.preset, pilot_narrative_coherence.preset
+
+/presets/chapter/ — 9 files
+chapter_generator.preset, chapter_title.preset, chapter_summary.preset, chapter_bootstrap.preset,
+story_initialization.preset, chapter_continuation.preset, narrative_pacing.preset,
+arc_completion_detection.preset, chapter_transition.preset
+
+/presets/timeline/ — 8 files
+story_replay.preset, read_only_replay.preset, divergent_replay.preset, timeline_branching.preset,
+timeline_override.preset, alternate_reality.preset, canon_continuity.preset, story_consistency_checker.preset
+
+/presets/validation/ — 7 files
+output_validation.preset, genre_pack_validation.preset, world_state_validation.preset,
+character_field_validation.preset, metadata_integrity_check.preset, schema_registry.preset,
+malformed_output_repair.preset
+
+/presets/sync/ — 6 files
+sqlite_write.preset, mongodb_mirror.preset, cross_device_sync.preset,
+conflict_resolution.preset, backup_recovery.preset, restore_history.preset
+
+/presets/asset/ — 6 files
+portrait_pool_loader.preset, portrait_assignment_logic.preset, genre_folder_scanner.preset,
+random_portrait_selector.preset, portrait_persistence.preset, asset_integrity_check.preset
+
+/presets/status/ — 12 files
+user_status_panel.preset, world_status_panel.preset, inventory_update.preset,
+quest_objective.preset, achievement_system.preset, faction_control.preset,
+infection_system.preset, survival_resource.preset, school_reputation.preset,
+gang_territory.preset, cultivation_realm_progression.preset, political_influence.preset
+
+TOTAL: 265+ preset files. Count them. Every one must exist.
+
+==================================================
+CENTRAL WORLD STATE SCHEMA
+==================================================
+
+{
+  "genre": "zombie",
+  "active_novel_id": "novel_001",
+  "active_timeline_id": "timeline_001",
+  "current_chapter": 3,
+  "current_scene": 12,
+  "scene_count_since_chapter": 7,
+  "current_location": "loc_001",
+  "current_arc": "Escape from the quarantine zone",
+  "time_of_day": "Night",
+  "day_number": 14,
+  "weather": "Heavy rain",
+  "allowed_fields": ["infection_status","survival_role","combat_rating","mutation_level","core_level"],
+  "forbidden_fields": ["cultivation_rank","mana_core","sect_rank","school_grade"],
+  "enabled_systems": ["leveling","infection","survival_resources","relationships"],
+  "established_locations": [],
+  "active_factions": [],
+  "world_events": [],
+  "emotional_state": "tense",
+  "narrative_pacing": "escalating",
+  "pilot_mode_active": false,
+  "progression_state": { "current_level": 5, "current_rank": "Bronze Rank II", "unspent_points": 0, "active_path": "Survivor Path" },
+  "active_character_uids": []
+}
+
+==================================================
+DATABASE SCHEMA — ALL 12 TABLES
+==================================================
+
+novels, chapters, scenes, characters, character_relationships, world_state,
+progression_data, skill_registry, skill_tree_nodes, timelines, memories,
+inventory, presets_registry
+
+(full column definitions in main document)
+
+==================================================
+FLUTTER UI — 15 SCREENS
+==================================================
+
+1. Model Setup Screen (first launch)
+2. Novel Selection Screen
+3. Genre Picker Screen (20 genres)
+4. Story Screen (messenger chat + interaction modes)
+5. Character Panel (per-novel character database)
+6. Status Panel (player progression + skills)
+7. World Panel (factions, events, world state)
+8. Inventory Panel (items, currency, gear)
+9. Chapter History Screen (chapters + replay)
+10. Level Up Overlay (fullscreen cinematic)
+11. Skill Tree Screen (visual interactive tree)
+12. Ask Eden Overlay (narrative assistant)
+13. Timeline Branch Screen (visual branch tree)
+14. Settings Screen (model, theme, preferences)
+15. Pilot Mode Toggle Widget
+
+==================================================
+STRUCTURED OUTPUT EXAMPLE
+==================================================
+
+/**scene_start**/
+/**location:Ruined Catacombs**/
+/**interaction_mode:passive**/
+[Narrator] The torches flicker.
+/**speaker_uid:char_001**/
+/**emotion:fear**/
+[Elisa] "We shouldn't be here."
+/**speaker_uid:char_002**/
+[Kael] "Keep moving."
+/**interaction_mode:decision**/
+/**choice**/ Move toward the wall
+/**choice**/ Tell them to run
+/**choice**/ Draw weapon silently
+/**choice**/ Custom action
+/**scene_end**/
+
+==================================================
+FINAL NOTES — READ ALL 20
+==================================================
+
+1.  Create ALL 265+ preset files. Header template in every one. No exceptions.
+2.  Create ALL genre asset subfolders for all 20 genres. README.md in every subfolder.
+3.  Use Flutter only. Android target. No Expo, no React Native.
+4.  No external AI API calls. No API keys. Local GGUF model only.
+5.  SQLite is primary database. MongoDB is optional cloud sync only.
+6.  Portraits are manually placed by user. App assigns randomly per story, permanently.
+7.  Characters panel reloads when switching novels. Never mixes novel data.
+8.  Pilot Mode uses local model for decisions. No Random() calls.
+9.  Level-up screen is a fullscreen cinematic overlay with animations.
+10. All presets use .preset extension (plain text UTF-8).
+11. PresetManager scans all folders at startup and exposes stackPresets().
+12. Skills are AI-generated JSON at runtime. Hardcoded fallbacks for 20 genres.
+13. Location names are generated per genre, stored in world state, reused consistently.
+14. World state validation blocks genre contamination (forbidden_fields enforced).
+15. Portrait assignments are permanent per character per novel.
+16. pubspec.yaml must declare ALL asset folders including every genre subfolder.
+17. AndroidManifest.xml: INTERNET, storage permissions, largeHeap="true".
+18. Build order: scaffold → SQLite → presets → genres → services → parsers → screens → widgets → routing → integration.
+19. Run flutter pub get and fix all dependency errors.
+20. Count preset files. Must exceed 140. Target is 265+. Do not stop early.
+
+Build everything. Start from scaffold. Complete full implementation. Do not stop after scaffolding.
